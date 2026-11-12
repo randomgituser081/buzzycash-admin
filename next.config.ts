@@ -3,15 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   // Self-contained server for the Docker image (Coolify).
   output: "standalone",
-  images: {
-    remotePatterns: [
-      {
-        protocol: 'https',
-        hostname: 'hebbkx1anhila5yf.public.blob.vercel-storage.com',
-        pathname: '/**',
-      },
-    ],
-  },
+  // The API proxy forwards paths as typed, and some API routes end in "/".
+  skipTrailingSlashRedirect: true,
 };
 
 export default nextConfig;

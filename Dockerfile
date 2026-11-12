@@ -11,9 +11,6 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-# NEXT_PUBLIC_* values are baked into the browser bundle at build time.
-ARG NEXT_PUBLIC_API_BASE_URL=https://buzzycash.viaspark.site/api/v1
-ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
 RUN mkdir -p public
 RUN npm run build
 

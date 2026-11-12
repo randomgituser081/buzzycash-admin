@@ -1,45 +1,39 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PluserGames Admin
 
-## Getting Started
+The admin panel for PluserGames: players, games, deposits, withdrawals, winning
+payouts, referrals and the activity log. It runs against the PluserGames API
+(the BuzzyCash Go backend) and is meant for staff only.
 
-First, run the development server:
+## How it talks to the API
+
+The browser only calls this site's own `/api/proxy/*` route. The server forwards
+each call to `BACKEND_API_URL` with the admin's token, so the API's CORS list does
+not need to include the admin domain.
+
+## Run locally
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000 and sign in with an admin account.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Admin accounts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Admins are created from the backend container terminal in Coolify:
 
-## Learn More
+```bash
+./main create-admin --email you@company.com --name "Your Name"   # new super admin
+./main create-admin --email you@company.com --reset              # new password
+```
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Super admins can also add admins from **Settings** in the panel.
 
 ## Deploying with Coolify (plusergames.africa)
 
-The app ships with a `Dockerfile` (Next.js standalone, port 3000).
+The repo ships with a `Dockerfile` (Next.js standalone, port 3000).
 
-1. Point `plusergames.africa` at the Coolify server.
+1. Point `plusergames.africa` at the Coolify server (DNS A record to the server IP).
 2. Create an application from this repo, branch `main`, Dockerfile build pack, base directory `/`, port 3000.
-3. Optional build variable `NEXT_PUBLIC_API_BASE_URL` (defaults to `https://buzzycash.viaspark.site/api/v1`). It is baked in at build time, so tick **Build Variable** and redeploy after changing it.
-4. The browser calls the API directly, so the backend's `ALLOWED_ORIGINS` must include `https://plusergames.africa`.
+3. Optional runtime variable `BACKEND_API_URL` (defaults to `https://buzzycash.viaspark.site/api/v1`).

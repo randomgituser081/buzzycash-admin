@@ -1,22 +1,24 @@
-import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
-import './globals.css';
-import StoreProvider from '@/lib/redux/provider'; // we created this earlier
+import type { Metadata } from "next";
+import { Inter } from "next/font/google";
+import "./globals.css";
+import { AuthProvider } from "@/lib/auth";
+import { ToastProvider } from "@/components/overlay";
 
-const inter = Inter({ subsets: ['latin'] });
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
-  title: 'Home Page',
-  description: 'redirect to login page',
+  title: "PluserGames Admin",
+  description: "Manage PluserGames players, games, payments and payouts.",
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className={inter.className}>
-        <StoreProvider>
-          <div className="">{children}</div>
-        </StoreProvider>
+    <html lang="en" className={inter.variable}>
+      <body>
+        <AuthProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </AuthProvider>
       </body>
     </html>
   );

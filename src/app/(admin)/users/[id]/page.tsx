@@ -1,192 +1,255 @@
-"use client"
+"use client";
 
-import { useRouter } from "next/navigation"
-import { Card, CardContent } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Header } from "@/components/header"
-import {
-  Wallet,
-  ArrowDownCircle,
-  ArrowUpCircle,
-  FileText,
-  CheckCircle,
-  CircleDollarSign,
-  CreditCard,
-  LogIn,
-  Bell,
-  Users,
-  User,
-  Ban,
-} from "lucide-react"
+import Link from "next/link";
+import { use, useState } from "react";
+import { ArrowLeft, BadgeCheck, Ban, Minus, Plus, ShieldCheck } from "lucide-react";
+import { api, qs, useApi } from "@/lib/api";
+import { ago, dateOnly, dateTime, money, num, titleCase } from "@/lib/format";
+import type { CustomerDetail, GameRound, LoginActivity, NotificationItem, ReferralItem, Transaction } from "@/lib/types";
+import { Button, Card, CardHeader, ErrorBox, Field, Input, KeyValue, ListState, Pagination, Spinner, StatCard, StatusBadge, Table, Tabs, Td } from "@/components/ui";
+import { ConfirmDialog, useToast } from "@/components/overlay";
+import { RoundsTable, TransactionTable } from "@/components/tables";
 
-export default function UserDetailsPage() {
-  const router = useRouter()
-  const userId = "2347076367146" // Dummy user ID for display
+type Tab = "transactions" | "games" | "referrals" | "logins" | "notifications";
+const LIMIT = 15;
 
-  const metricCards = [
-    {
-      title: "Balance",
-      value: "10,000 NGN",
-      icon: Wallet,
-      bg: "bg-slate-700",
-      viewColor: "text-slate-300",
-    },
-    {
-      title: "Deposits",
-      value: "8,500 NGN",
-      icon: ArrowDownCircle,
-      bg: "bg-green-600",
-      viewColor: "text-green-300",
-    },
-    {
-      title: "Payouts",
-      value: "7,000 NGN",
-      icon: ArrowUpCircle,
-      bg: "bg-red-600",
-      viewColor: "text-red-300",
-    },
-    {
-      title: "Transactions",
-      value: "8",
-      icon: FileText,
-      bg: "bg-blue-600",
-      viewColor: "text-blue-300",
-    },
-  ]
+function TabList({ id, tab }: { id: string; tab: Tab }) {
+  const [page, setPage] = useState(1);
+  const path = `/admin/customers/${id}/${tab === "logins" ? "login-activities" : tab}${qs({ page, limit: LIMIT })}`;
+  const { data, error, loading, reload } = useApi<Record<string, unknown>>(path);
+  const key = { transactions: "transactions", games: "games", referrals: "referrals", logins: "activities", notifications: "notifications" }[tab];
+  const rows = ((data?.[key] as unknown[]) ?? []) as never[];
+  const total = Number(data?.total ?? 0);
 
-  const actionButtons = [
-    { label: "Debit", icon: CircleDollarSign },
-    { label: "Credit", icon: CreditCard },
-    { label: "Login Activities", icon: LogIn },
-    { label: "Notifications", icon: Bell },
-    { label: "Referrals", icon: Users },
-    { label: "View Account", icon: User },
-    { label: "Ban User", icon: Ban },
-  ]
+  return (
+    <ListState loading={loading} error={error} empty={!rows.length} emptyTitle={`No ${tab === "logins" ? "logins" : tab} yet`} onRetry={reload}>
+      {tab === "transactions" ? <TransactionTable rows={rows as Transaction[]} showPlayer={false} /> : null}
+      {tab === "games" ? <RoundsTable rows={rows as GameRound[]} showPlayer={false} /> : null}
+      {tab === "referrals" ? (
+        <Table head={["Referred player", "Phone", "Points", "Joined"]}>
+          {(rows as ReferralItem[]).map((r) => (
+            <tr key={r.id}>
+              <Td>
+                <Link href={`/users/${r.referred_id}`} className="font-medium hover:text-gold">
+                  {r.referred_full_name || "Player"}
+                </Link>
+              </Td>
+              <Td className="text-muted">{r.referred_phone || "—"}</Td>
+              <Td className="tabular-nums">{num(r.points)}</Td>
+              <Td className="text-muted">{dateOnly(r.created_at)}</Td>
+            </tr>
+          ))}
+        </Table>
+      ) : null}
+      {tab === "logins" ? (
+        <Table head={["When", "Status", "Device", "Location", "IP address"]}>
+          {(rows as LoginActivity[]).map((a) => (
+            <tr key={a.id}>
+              <Td className="whitespace-nowrap">{dateTime(a.created_at)}</Td>
+              <Td>
+                <StatusBadge status={a.status} />
+              </Td>
+              <Td className="text-muted">{titleCase(a.device_type)}</Td>
+              <Td className="text-muted">{[a.city, a.country].filter(Boolean).join(", ") || "—"}</Td>
+              <Td className="font-mono text-xs text-muted">{a.ip_address || "—"}</Td>
+            </tr>
+          ))}
+        </Table>
+      ) : null}
+      {tab === "notifications" ? (
+        <Table head={["Notification", "Amount", "Status", "Sent"]}>
+          {(rows as NotificationItem[]).map((n) => (
+            <tr key={n.id}>
+              <Td>
+                <p className="font-medium">{n.title}</p>
+                <p className="max-w-md truncate text-xs text-muted">{n.message}</p>
+              </Td>
+              <Td className="tabular-nums">{n.amount ? money(n.amount) : "—"}</Td>
+              <Td>
+                <StatusBadge status={n.status} />
+              </Td>
+              <Td className="whitespace-nowrap text-muted">{ago(n.created_at)}</Td>
+            </tr>
+          ))}
+        </Table>
+      ) : null}
+      <Pagination page={page} limit={LIMIT} total={total} onPage={setPage} />
+    </ListState>
+  );
+}
+
+type Action = null | "credit" | "debit" | "ban" | "unban";
+
+export default function PlayerPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const toast = useToast();
+  const { data: p, error, loading, reload } = useApi<CustomerDetail>(`/admin/customers/${id}`);
+  const [tab, setTab] = useState<Tab>("transactions");
+  const [tabKey, setTabKey] = useState(0);
+  const [action, setAction] = useState<Action>(null);
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (loading && !p) return <Spinner />;
+  if (error && !p) return <ErrorBox message={error} onRetry={reload} />;
+  if (!p) return null;
+
+  const wallet = p.wallet_balance;
+  const balance = wallet?.["wallet Balance"];
+  const close = () => {
+    setAction(null);
+    setAmount("");
+    setReason("");
+  };
+
+  const run = async () => {
+    if (!action) return;
+    const value = Math.round(Number(amount));
+    if ((action === "credit" || action === "debit") && (!Number.isFinite(value) || value < 1)) {
+      toast("error", "Enter an amount of at least ₦1.");
+      return;
+    }
+    if ((action === "credit" || action === "debit") && !reason.trim()) {
+      toast("error", "Add a reason. It is saved in the audit log.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const body = action === "credit" || action === "debit" ? { amount: value, currency: "ngn", reason: reason.trim() } : undefined;
+      const res = await api<{ message?: string }>(`/admin/customers/${id}/${action}`, { method: "POST", body });
+      toast("success", res?.message || "Done.");
+      close();
+      reload();
+      setTabKey((k) => k + 1);
+    } catch (e) {
+      toast("error", e instanceof Error ? e.message : "That did not work. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const status = p.is_banned ? "banned" : p.is_active ? "active" : "inactive";
 
   return (
     <>
-      <Header showBack onBack={() => router.push("/users")} />
+      <Link href="/users" className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
+        <ArrowLeft className="size-4" /> Players
+      </Link>
 
-      <main className="flex-1 p-8 overflow-auto">
-        <h2 className="text-xl font-bold text-gray-900 mb-6">USER - +{userId}</h2>
-
-        {/* Metric Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          {metricCards.map((card, index) => {
-            const Icon = card.icon
-            return (
-              <Card
-                key={index}
-                className={`${card.bg} border-0 shadow-xl hover:shadow-2xl transition-all duration-300 hover:-translate-y-1`}
-              >
-                <CardContent className="p-6 text-white">
-                  <div className="flex items-center justify-between mb-3">
-                    <p className="text-sm font-medium opacity-90">{card.title}</p>
-                    <Icon className="w-6 h-6 opacity-80" />
-                  </div>
-                  <div className="flex items-end justify-between">
-                    <p className="text-3xl font-bold">{card.value}</p>
-                    <Button variant="link" className={`text-xs font-semibold ${card.viewColor} hover:underline`}>
-                      View
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            )
-          })}
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex flex-wrap gap-3 mb-8">
-          {actionButtons.map((button, index) => {
-            const Icon = button.icon
-            return (
-              <Button
-                key={index}
-                variant="outline"
-                className="bg-white text-gray-700 border-gray-200 hover:bg-gray-50 rounded-lg px-4 py-2 flex items-center gap-2"
-              >
-                <Icon className="w-4 h-4" />
-                {button.label}
-              </Button>
-            )
-          })}
-        </div>
-
-        {/* User Information Form */}
-        <Card className="shadow-xl border-0 p-6">
-          <CardContent className="p-0">
-            <h3 className="text-lg font-bold text-gray-900 mb-6">Perfect Light - Information</h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <label htmlFor="fullname" className="block text-sm font-medium text-gray-700 mb-2">
-                  Fullname <span className="text-red-500">*</span>
-                </label>
-                <Input id="fullname" defaultValue="Perfect Light" className="bg-gray-50 border-gray-200 rounded-lg" />
-              </div>
-              <div>
-                <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
-                  Email <span className="text-red-500">*</span>
-                </label>
-                <div className="relative">
-                  <Input
-                    id="email"
-                    defaultValue="chine.cleavecreativesolutions@gmail.com"
-                    className="bg-gray-50 border-gray-200 rounded-lg pr-10"
-                  />
-                  <CheckCircle className="absolute right-3 top-1/2 transform -translate-y-1/2 text-green-500 w-5 h-5" />
-                </div>
-              </div>
-              <div>
-                <label htmlFor="phone-number" className="block text-sm font-medium text-gray-700 mb-2">
-                  Phone Number <span className="text-red-500">*</span>
-                </label>
-                <div className="flex">
-                  <span className="inline-flex items-center px-3 rounded-l-lg border border-r-0 border-gray-200 bg-gray-200 text-gray-700 text-sm">
-                    +234
-                  </span>
-                  <Input
-                    id="phone-number"
-                    defaultValue="7076367146"
-                    className="flex-1 bg-gray-50 border-gray-200 rounded-r-lg rounded-l-none"
-                  />
-                </div>
-              </div>
-              <div>
-                <label htmlFor="address" className="block text-sm font-medium text-gray-700 mb-2">
-                  Address
-                </label>
-                <Input id="address" placeholder="Enter address" className="bg-gray-50 border-gray-200 rounded-lg" />
-              </div>
-              <div>
-                <label htmlFor="nationality" className="block text-sm font-medium text-gray-700 mb-2">
-                  Nationality <span className="text-red-500">*</span>
-                </label>
-                <Input id="nationality" defaultValue="Nigeria" className="bg-gray-50 border-gray-200 rounded-lg" />
-              </div>
-              <div>
-                <label htmlFor="2fa-status" className="block text-sm font-medium text-gray-700 mb-2">
-                  2FA Security Status
-                </label>
-                <Input
-                  id="2fa-status"
-                  defaultValue="Activated"
-                  readOnly
-                  className="bg-gray-50 border-gray-200 rounded-lg"
-                />
-              </div>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-center gap-4">
+          <div className="flex size-14 items-center justify-center rounded-full bg-gold/15 text-xl font-bold text-gold">
+            {(p.full_name || "?").trim().charAt(0).toUpperCase()}
+          </div>
+          <div>
+            <h1 className="flex items-center gap-2 text-2xl font-bold">
+              {p.full_name || "Unnamed player"}
+              {p.is_verified ? <BadgeCheck className="size-5 text-gold" aria-label="Verified" /> : null}
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted">
+              <StatusBadge status={status} />
+              <span>Joined {dateOnly(p.created_at)}</span>
+              <span>· Last login {ago(p.last_login) || "never"}</span>
             </div>
-            <div className="mt-8 flex justify-end">
-              <Button className="bg-green-700 hover:bg-green-800 text-white shadow-lg shadow-green-700/25 rounded-lg px-8 py-3">
-                Update Data
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </main>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => setAction("credit")}>
+            <Plus className="size-4" /> Credit
+          </Button>
+          <Button variant="secondary" onClick={() => setAction("debit")}>
+            <Minus className="size-4" /> Debit
+          </Button>
+          {p.is_banned ? (
+            <Button variant="secondary" onClick={() => setAction("unban")}>
+              <ShieldCheck className="size-4" /> Unban
+            </Button>
+          ) : (
+            <Button variant="danger" onClick={() => setAction("ban")}>
+              <Ban className="size-4" /> Ban
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Wallet balance" tone="gold" value={balance !== undefined ? money(balance) : "—"} hint={wallet ? undefined : "Could not load from the wallet service"} />
+        <StatCard label="Winnings balance" value={wallet?.balances ? money(wallet.balances.winning_balance) : "—"} hint={wallet?.balances ? `Bonus ${money(wallet.balances.bonus_balance)}` : undefined} />
+        <StatCard label="Total deposited" tone="good" value={money(p.deposits_total)} />
+        <StatCard label="Total paid out" value={money(p.payouts_total)} hint={`${num(p.transaction_count)} transactions`} />
+      </div>
+
+      <Card className="mt-6">
+        <CardHeader title="Profile" />
+        <div className="p-5">
+          <KeyValue
+            items={[
+              { label: "Phone", value: p.phone_number ? `+${p.phone_number.replace(/^\+/, "")}` : "—" },
+              { label: "Email", value: p.email ? `${p.email}${p.is_email_verified ? " · verified" : ""}` : "—" },
+              { label: "Gender", value: titleCase(p.gender) },
+              { label: "Date of birth", value: p.date_of_birth || "—" },
+              { label: "Country", value: p.country_of_residence || "—" },
+              { label: "Referral code", value: p.referral_code ? <span className="font-mono">{p.referral_code}</span> : "—" },
+              { label: "Account verified", value: p.is_verified ? "Yes" : "No" },
+              { label: "KYC verified", value: p.is_kyc_verified ? "Yes" : "No" },
+            ]}
+          />
+        </div>
+      </Card>
+
+      <Card className="mt-6">
+        <Tabs
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { value: "transactions", label: "Transactions" },
+            { value: "games", label: "Games played" },
+            { value: "referrals", label: "Referrals" },
+            { value: "logins", label: "Logins" },
+            { value: "notifications", label: "Notifications" },
+          ]}
+        />
+        <TabList key={`${tab}-${tabKey}`} id={id} tab={tab} />
+      </Card>
+
+      <ConfirmDialog
+        open={action === "credit" || action === "debit"}
+        title={action === "credit" ? "Credit wallet" : "Debit wallet"}
+        message={
+          <>
+            {action === "credit" ? "Adds money to " : "Takes money from "}
+            <span className="font-semibold text-ink">{p.full_name || "this player"}</span>&rsquo;s wallet. It is recorded as an admin transaction and in the audit log under your name.
+          </>
+        }
+        confirmLabel={action === "credit" ? "Credit wallet" : "Debit wallet"}
+        danger={action === "debit"}
+        busy={busy}
+        onConfirm={run}
+        onClose={close}
+      >
+        <Field label="Amount (₦)">
+          <Input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, ""))} placeholder="10000" autoFocus />
+        </Field>
+        <Field label="Reason" hint="Required. For example: QA test funds, refund for failed withdrawal.">
+          <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
+        </Field>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={action === "ban" || action === "unban"}
+        title={action === "ban" ? "Ban player" : "Unban player"}
+        message={
+          action === "ban"
+            ? "The player cannot log in until you unban them. Their wallet is left as it is. This is recorded in the audit log."
+            : "The player can log in and play again."
+        }
+        confirmLabel={action === "ban" ? "Ban player" : "Unban player"}
+        danger={action === "ban"}
+        busy={busy}
+        onConfirm={run}
+        onClose={close}
+      />
     </>
-  )
-}7
-
+  );
+}
