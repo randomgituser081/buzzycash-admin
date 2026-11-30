@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { Button, Card, CardHeader, Field, Input, PageHeader } from "@/components/ui";
 import { useToast } from "@/components/overlay";
+import { ContactSettings } from "@/components/contact-settings";
 
 function ChangePassword() {
   const toast = useToast();
@@ -125,6 +126,7 @@ export default function SettingsPage() {
     <>
       <PageHeader title="Settings" subtitle={admin ? `Signed in as ${admin.email}` : undefined} />
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <ContactSettings />
         <ChangePassword />
         {admin?.isSuper ? <AddAdmin /> : null}
       </div>

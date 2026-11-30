@@ -7,6 +7,7 @@ import type { Page, Transaction } from "@/lib/types";
 import { Button, Card, ListState, PageHeader, Pagination, SearchInput, Select } from "@/components/ui";
 import { TransactionTable } from "@/components/tables";
 import { STATUS_OPTIONS, StatusDialog } from "@/components/status-dialog";
+import { NombaCheckButton, canCheckWithNomba } from "@/components/nomba-check";
 
 const LIMIT = 20;
 
@@ -27,7 +28,7 @@ export default function TransactionsPage() {
 
   return (
     <>
-      <PageHeader title="Transactions" subtitle="Every deposit, withdrawal, prize and admin adjustment." />
+      <PageHeader title="Transactions" subtitle="Every deposit, withdrawal, prize and admin adjustment. Pending card or transfer deposits are re-checked with Nomba every few minutes; use Check with Nomba to do it now." />
       <Card>
         <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-4">
           <SearchInput value={search} onChange={setSearch} placeholder="Player, phone or reference" />
@@ -55,9 +56,12 @@ export default function TransactionsPage() {
           <TransactionTable
             rows={rows}
             action={(tx) => (
-              <Button size="sm" variant="secondary" onClick={() => setEditing(tx)}>
-                Change status
-              </Button>
+              <div className="flex flex-wrap justify-end gap-2">
+                {canCheckWithNomba(tx) ? <NombaCheckButton tx={tx} onDone={reload} /> : null}
+                <Button size="sm" variant="secondary" onClick={() => setEditing(tx)}>
+                  Change status
+                </Button>
+              </div>
             )}
           />
           <Pagination page={page} limit={LIMIT} total={data?.total ?? 0} onPage={setPage} />
