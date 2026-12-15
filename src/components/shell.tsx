@@ -10,6 +10,7 @@ import {
   History,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   Menu,
   Receipt,
   Settings,
@@ -28,6 +29,7 @@ const NAV = [
   { href: "/withdrawals", label: "Withdrawals", icon: ArrowDownToLine },
   { href: "/payouts", label: "Winning payouts", icon: Trophy },
   { href: "/referrals", label: "Referrals & bonus", icon: Gift },
+  { href: "/announcements", label: "Announcements", icon: Megaphone },
   { href: "/activity", label: "Activity log", icon: History },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
