@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { Button, Card, CardHeader, Field, Input, PageHeader } from "@/components/ui";
 import { useToast } from "@/components/overlay";
 import { ContactSettings } from "@/components/contact-settings";
+import { RtpSettings } from "@/components/rtp-settings";
 
 function ChangePassword() {
   const toast = useToast();
